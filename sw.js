@@ -1,31 +1,14 @@
-const CACHE = "taskboard-v1";
-const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
-
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
-});
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      // Only this app's caches: every app on krburchel.github.io shares one cache store.
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("taskboard-") && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
-});
-
-// Network-first for same-origin shell so updates show up; cache fallback offline.
-// GitHub API calls pass through untouched.
-self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (url.origin !== location.origin || e.request.method !== "GET") return;
-  e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
-  );
+// TaskBoard moved to https://kburchtree.cloud/taskboard/.
+// This worker replaces the old offline copy: it deletes this app's caches (only
+// its own; every krburchel.github.io app shares one cache store), removes
+// itself, and reloads open windows so they land on the "moved" page.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith("taskboard-")).map((k) => caches.delete(k)));
+    await self.registration.unregister();
+    const windows = await self.clients.matchAll({ type: "window" });
+    windows.forEach((w) => w.navigate(w.url));
+  })());
 });
